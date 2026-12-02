@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Laravel 13 support: `illuminate/contracts` and `illuminate/support` accept `^13.0`; dev dependencies `orchestra/testbench` `^11.0`, `phpunit/phpunit` `^12.0`. No code changes. Tested on Laravel 13 (testbench 11, PHPUnit 12) and Laravel 12.
+
 ## 0.3.0
 
 - `Scrappy::actions()`: action jobs (preview). `run()` submits and waits for the outcome (`ActionResult` with an `ActionStatus` enum: Succeeded, Rejected, Partial, Uncertain, Timeout); `submit()`, `get()`, `wait()`, `cancel()`, `logout()`.
