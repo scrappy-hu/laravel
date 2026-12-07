@@ -9,6 +9,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Utils;
+use Scrappy\Exceptions\NetworkException;
 use Scrappy\Exceptions\ScrappyException;
 
 /**
@@ -102,7 +103,9 @@ final class Client
         try {
             $response = $this->guzzle->request($method, $path, $options);
         } catch (ConnectException | RequestException $e) {
-            throw new ScrappyException(
+            // Saját osztály, hogy a hívó ne az üzenet elejére szűrjön. Az üzenet
+            // szövege szándékosan változatlan: régebbi hívók még arra szűrnek.
+            throw new NetworkException(
                 'Network error talking to '.$this->baseUrl.': '.$e->getMessage(),
                 'network_error',
                 0,
@@ -145,6 +148,6 @@ final class Client
         // Hard-coded — composer doesn't provide a clean way to read the
         // installed version of the running package itself at runtime.
         // Bump on every release.
-        return '0.3.0';
+        return '0.3.2';
     }
 }

@@ -197,7 +197,7 @@ echo $snap->monthlyRemaining();     // 8766
 
 ## Errors
 
-Every non-2xx response throws a typed exception you can pattern-match:
+Every non-2xx response throws a typed exception you can pattern-match. When no response came back at all (timeout, connection error, DNS), the SDK throws `NetworkException`. Every exception extends `ScrappyException`:
 
 ```php
 use Scrappy\Exceptions\{
@@ -207,6 +207,7 @@ use Scrappy\Exceptions\{
     QuotaExceededException,
     ValidationException,
     NotFoundException,
+    NetworkException,
 };
 
 try {
@@ -223,6 +224,10 @@ try {
     }
 } catch (AuthenticationException) {
     abort(500, 'Scrappy api key is missing or invalid');
+} catch (NetworkException $e) {
+    // no HTTP response from Scrappy (timeout, connection, DNS): safe to retry later;
+    // the Guzzle exception is $e->getPrevious()
+    $this->release(30);
 } catch (ScrappyException $e) {
     Log::error('scrappy', [
         'code' => $e->errorCode(),
