@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- `Scrappy\Exceptions\NetworkException` (extends `ScrappyException`): thrown when no HTTP response came back from the Scrappy API (connection error, timeout, DNS, dropped connection). Catch it by class instead of matching the message. The message (`Network error talking to …`), `errorCode()` (`network_error`), `statusCode()` (`0`) and the original Guzzle exception as `getPrevious()` are unchanged, and existing `catch (ScrappyException)` blocks still catch it. Errors that come with an HTTP response (4xx, 5xx) are unaffected.
+- The `User-Agent` header reports the right SDK version again (it still said 0.3.0 in 0.3.1).
+
 ## 0.3.1
 
 - Laravel 13 support: `illuminate/contracts` and `illuminate/support` accept `^13.0`; dev dependencies `orchestra/testbench` `^11.0`, `phpunit/phpunit` `^12.0`. No code changes. Tested on Laravel 13 (testbench 11, PHPUnit 12) and Laravel 12.
