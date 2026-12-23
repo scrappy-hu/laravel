@@ -156,6 +156,19 @@ class Actions
         return ActionResult::fromArray($this->http->delete("/v1/actions/{$id}"));
     }
 
+    /**
+     * Download a file a fetch step stored (ActionResult::$files) into
+     * `$targetPath`, streamed, never held in memory. The size and sha256
+     * are checked; on any error it throws and leaves no partial file (an
+     * existing file at the path is kept as it was). Scrappy answers 404
+     * (NotFoundException) for another API key's job and 410 `file_expired`
+     * after the file's retention (at most 7 days).
+     */
+    public function downloadFile(string $actionId, string $fileId, string $targetPath): void
+    {
+        $this->http->download('/v1/actions/'.rawurlencode($actionId).'/files/'.rawurlencode($fileId), $targetPath);
+    }
+
     /** Log a session out: its next job starts with a fresh browser. */
     public function logout(string $session): void
     {

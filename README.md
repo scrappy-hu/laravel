@@ -137,6 +137,36 @@ match ($result->status) {
 - **Dry run**: `dryRun: true` runs everything up to the first step that would change something and stops (`Rejected`, reason `dry_run`); `$result->dryRunResult` says whether that step's element was found. Start every new spec with it.
 - Without waiting: `submit(...)` (same arguments), then `get($id, wait: 25)`, `wait($id, $seconds)`, `cancel($id)`.
 
+### Download files
+
+A `fetch` step with `"response": "file"` downloads a file (a picture) and Scrappy stores it for up to 7 days. `$result->files` lists every stored file, **whatever the outcome**: when a later step failed, the earlier files are still there, and `stepId` says which step each came from. `downloadFile()` streams it to disk (never into memory), checks its size and sha256, and on any error throws and leaves no partial file.
+
+```php
+$spec = [
+    'version' => 1,
+    'origin' => 'https://i.shop.example',
+    'steps' => array_map(fn (int $i, string $url) => [
+        'id' => "photo{$i}", 'type' => 'fetch', 'url' => $url,
+        'response' => 'file', 'save_as' => "photo{$i}",
+        'max_bytes' => 10 * 1024 * 1024,                     // default 10 MB, at most 15 MB
+        'accept' => ['image/jpeg', 'image/png', 'image/webp'], // decided by the bytes, not the header
+    ], array_keys($urls), $urls),
+];
+
+$result = Scrappy::actions()->run(spec: $spec, session: 'xupe-shop');
+
+foreach ($result->files as $file) {                          // Scrappy\Models\ActionFile
+    $path = storage_path("app/returns/{$return->id}/{$file->stepId}.".explode('/', $file->contentType)[1]);
+    Scrappy::actions()->downloadFile($result->id, $file->fileId, $path);
+}
+
+if ($result->status !== ActionStatus::Succeeded) {
+    logger()->warning("Return {$return->id}: {$result->failedStep} failed ({$result->reason})");
+}
+```
+
+A failed file step has `reason` `file_too_large`, `file_type_not_allowed`, `unexpected_status`, `fetch_blocked`, `file_upload_failed` or `too_many_files`. `downloadFile()` throws `NotFoundException` for a job of another API key, `ScrappyException` with `errorCode()` `file_expired` (410) after the file was deleted, and `checksum_mismatch` / `download_incomplete` if the bytes did not arrive whole.
+
 With `Route::scrappyWebhook()`, every ending also dispatches `Scrappy\Events\ActionCompleted` (`$event->action` is the `ActionResult`), and `ActionReconciled` when a late worker report settles an uncertain job.
 
 ## Read a job
