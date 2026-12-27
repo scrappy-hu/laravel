@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- `Scrappy::actions()->downloadFile(string $actionId, string $fileId, string $targetPath): void` downloads a file an action job's fetch step stored (`response: "file"`). It streams into a temporary file next to the target (never into memory), checks the size and the `X-Scrappy-Sha256` checksum, then renames it into place. On any error it throws and leaves no partial file, and an existing file at the target stays as it was. `NotFoundException` for another API key's job; `ScrappyException` with `file_expired` (410) after the retention (at most 7 days), `checksum_mismatch` / `download_incomplete` for a broken transfer, `download_failed` for an unwritable directory; `NetworkException` as before.
+- `ActionResult::$files` (`list<Scrappy\Models\ActionFile>`: `fileId`, `stepId`, `contentType`, `sizeBytes`, `sha256`, `expiresAt`) lists every stored file whatever the outcome, and `ActionResult::file($stepId)` finds one. The webhook events' `ActionResult` carries it too. It is the last constructor argument and has a default, so existing `new ActionResult(...)` calls keep working.
+- README: downloading files.
+
 ## 0.3.2
 
 - `Scrappy\Exceptions\NetworkException` (extends `ScrappyException`): thrown when no HTTP response came back from the Scrappy API (connection error, timeout, DNS, dropped connection). Catch it by class instead of matching the message. The message (`Network error talking to …`), `errorCode()` (`network_error`), `statusCode()` (`0`) and the original Guzzle exception as `getPrevious()` are unchanged, and existing `catch (ScrappyException)` blocks still catch it. Errors that come with an HTTP response (4xx, 5xx) are unaffected.

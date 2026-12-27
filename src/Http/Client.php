@@ -79,6 +79,77 @@ final class Client
         ] + $this->timeout($timeout));
     }
 
+    /**
+     * GET a file and stream it into `$targetPath`, never into memory. It is
+     * written next to the target under a temporary name, checked against
+     * the size and sha256 Scrappy sent (Content-Length, X-Scrappy-Sha256),
+     * then renamed into place: on any error the target is left as it was
+     * and no partial file remains.
+     *
+     * @throws ScrappyException  the API refused (typed as for JSON calls), a
+     *                           network error (NetworkException), or the bytes
+     *                           did not match (download_incomplete / checksum_mismatch)
+     */
+    public function download(string $path, string $targetPath, int $timeout = 120): void
+    {
+        $dir = dirname($targetPath);
+        if (! is_dir($dir) || ! is_writable($dir)) {
+            throw new ScrappyException("Cannot write to {$dir}", 'download_failed');
+        }
+        $tmp = $dir.DIRECTORY_SEPARATOR.'.'.basename($targetPath).'.part-'.bin2hex(random_bytes(6));
+        $done = false;
+        try {
+            try {
+                $response = $this->guzzle->request('GET', ltrim($path, '/'), [
+                    'sink' => $tmp,
+                    'timeout' => $timeout,
+                    'headers' => ['Accept' => '*/*'],
+                ]);
+            } catch (ConnectException | RequestException $e) {
+                throw new NetworkException(
+                    'Network error talking to '.$this->baseUrl.': '.$e->getMessage(),
+                    'network_error',
+                    0,
+                    [],
+                    $e,
+                );
+            } catch (GuzzleException $e) {
+                throw new ScrappyException('Unexpected Guzzle error: '.$e->getMessage(), 'http_error', 0, [], $e);
+            }
+
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
+                // An error answer is small JSON; it went into the sink.
+                $raw = is_file($tmp) ? (string) file_get_contents($tmp, false, null, 0, 65_536) : '';
+                $decoded = $raw === '' ? [] : json_decode($raw, true);
+                throw ScrappyException::fromResponse($status, is_array($decoded) ? $decoded : []);
+            }
+
+            clearstatcache(true, $tmp);
+            $size = is_file($tmp) ? filesize($tmp) : false;
+            $expectedSize = $response->getHeaderLine('Content-Length');
+            if ($size === false || ($expectedSize !== '' && (int) $expectedSize !== $size)) {
+                throw new ScrappyException(
+                    "Download incomplete: got {$size} of {$expectedSize} bytes",
+                    'download_incomplete',
+                    $status,
+                );
+            }
+            $expectedSha = strtolower($response->getHeaderLine('X-Scrappy-Sha256'));
+            if ($expectedSha !== '' && ! hash_equals($expectedSha, (string) hash_file('sha256', $tmp))) {
+                throw new ScrappyException('Download corrupted: sha256 does not match', 'checksum_mismatch', $status);
+            }
+            if (! @rename($tmp, $targetPath)) {
+                throw new ScrappyException("Cannot move the file to {$targetPath}", 'download_failed', $status);
+            }
+            $done = true;
+        } finally {
+            if (! $done && is_file($tmp)) {
+                @unlink($tmp);
+            }
+        }
+    }
+
     /** @return array<string, int> */
     private function timeout(?int $seconds): array
     {
@@ -148,6 +219,6 @@ final class Client
         // Hard-coded — composer doesn't provide a clean way to read the
         // installed version of the running package itself at runtime.
         // Bump on every release.
-        return '0.3.2';
+        return '0.4.0';
     }
 }

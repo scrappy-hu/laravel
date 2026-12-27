@@ -51,6 +51,13 @@ class ActionResult
         public readonly ?string $reconciledAt,
         /** @var array<string, mixed> */
         private readonly array $raw,
+        /**
+         * Files the job's fetch steps downloaded and Scrappy stored, whatever
+         * the outcome (those stored before a failed step stay).
+         *
+         * @var list<ActionFile>
+         */
+        public readonly array $files = [],
     ) {
     }
 
@@ -74,8 +81,20 @@ class ActionResult
             $this->id, ActionStatus::Timeout, $this->reason, $this->failedStep, $this->message, $this->output,
             $this->outputIncomplete, $this->compensated, $this->mutationStarted, $this->dryRun, $this->dryRunResult,
             $this->steps, $this->actionKey, $this->clientReferenceId, $this->metadata, $this->createdAt,
-            $this->startedAt, $this->completedAt, $this->deadlineAt, $this->reconciledAt, $this->raw,
+            $this->startedAt, $this->completedAt, $this->deadlineAt, $this->reconciledAt, $this->raw, $this->files,
         );
+    }
+
+    /** The stored file a step downloaded, or null. */
+    public function file(string $stepId): ?ActionFile
+    {
+        foreach ($this->files as $file) {
+            if ($file->stepId === $stepId) {
+                return $file;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -118,6 +137,10 @@ class ActionResult
             deadlineAt: $str('deadline_at'),
             reconciledAt: $str('reconciled_at'),
             raw: $data,
+            files: array_values(array_map(
+                static fn (array $f): ActionFile => ActionFile::fromArray($f),
+                array_filter($arr('files') ?? [], 'is_array'),
+            )),
         );
     }
 }
