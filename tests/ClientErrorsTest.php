@@ -28,7 +28,7 @@ final class ClientErrorsTest extends TestCase
             'handler' => HandlerStack::create($mock),
             'base_uri' => 'https://api.example.test/',
             'http_errors' => false,
-        ]));
+        ]), retries: 0);
     }
 
     public function test_timeout_throws_network_exception(): void

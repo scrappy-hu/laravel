@@ -30,6 +30,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Retries
+    |--------------------------------------------------------------------------
+    |
+    | How many times a request is sent again after a transient error (no
+    | response, or a 502-504 / 520-524 from the gateway). Only where a repeat
+    | is safe: GET, DELETE, and POST with an idempotency key or an action key.
+    | Never longer than the timeout above in all. 0 turns it off.
+    |
+    */
+    'retries' => (int) env('SCRAPPY_RETRIES', 2),
+
+    /*
+    |--------------------------------------------------------------------------
     | Webhook Secret
     |--------------------------------------------------------------------------
     |

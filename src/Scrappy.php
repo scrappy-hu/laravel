@@ -39,8 +39,9 @@ class Scrappy
         int $replayWindowSeconds = 300,
         ?string $webhookSecret = null,
         ?Guzzle $guzzle = null,
+        int $retries = 2,
     ) {
-        $this->http = new Client($apiKey, $baseUrl, $timeout, $guzzle);
+        $this->http = new Client($apiKey, $baseUrl, $timeout, $guzzle, $retries);
         $this->jobs = new Jobs($this->http);
         $this->actions = new Actions($this->http);
         $this->me = new Me($this->http);

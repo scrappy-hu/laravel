@@ -47,7 +47,7 @@ final class ConfigTest extends TestCase
         $config = require __DIR__.'/../config/scrappy.php';
 
         $this->assertSame(
-            ['api_key', 'timeout', 'webhook_secret', 'replay_window_seconds'],
+            ['api_key', 'timeout', 'retries', 'webhook_secret', 'replay_window_seconds'],
             array_keys($config),
         );
     }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- `Scrappy\Exceptions\GatewayException` (extends `NetworkException`): thrown for 502, 503, 504 and Cloudflare's 520–524, whatever the body, by JSON calls and `downloadFile()`. A `catch (NetworkException)` now handles these too; until now they were a `ScrappyException` with `malformed_response` or the body's own error code. `errorCode()` is `gateway_error`, `statusCode()` and `getCode()` are the HTTP status. The message starts like every `NetworkException`'s. Other statuses are unchanged.
+- Transient errors (`NetworkException`, `GatewayException`) are retried, at most twice, after 0.5 and 1.5 s: GET, DELETE and downloads always, POST only with an idempotency key or an action key. All attempts together stay within the timeout, or within the wait of a `wait` request. New setting `retries` / `SCRAPPY_RETRIES` (`0`: off), and `retries:` on the `Scrappy` constructor.
+- If your tests mock a network error on a GET, pass `retries: 0` or queue an answer for each attempt.
+
 ## 0.5.0
 
 - `Scrappy::actions()->run(files: ['invoice' => new UploadFile($name, $mimeType, $content)])` (also on `submit()`): files for a spec's `upload` steps, referred to as `{{files.invoice}}`. At most 30 MB each, 5 per job. Each file is encrypted in the SDK with a fresh key and uploaded; its key, name and type are sealed with the secrets, and Scrappy deletes the file when the job ends. `UploadFile::fromPath()` reads one from disk. `files` is the last argument, so existing calls keep working.
