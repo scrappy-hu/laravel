@@ -80,6 +80,33 @@ final class Client
     }
 
     /**
+     * PUT raw bytes. Unlike the JSON calls this one is retried (twice, on a
+     * network error, 429 or a 5xx): sending the same bytes to the same path
+     * again changes nothing.
+     *
+     * @return array<string, mixed>
+     */
+    public function putBytes(string $path, string $bytes, int $timeout = 120): array
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->request('PUT', $path, [
+                    'body' => $bytes,
+                    'headers' => ['Content-Type' => 'application/octet-stream'],
+                    'timeout' => $timeout,
+                ]);
+            } catch (ScrappyException $e) {
+                $status = $e->statusCode();
+                $again = $e instanceof NetworkException || $status === 429 || $status >= 500;
+                if (! $again || $attempt >= 3) {
+                    throw $e;
+                }
+                usleep($attempt * 500_000);
+            }
+        }
+    }
+
+    /**
      * GET a file and stream it into `$targetPath`, never into memory. It is
      * written next to the target under a temporary name, checked against
      * the size and sha256 Scrappy sent (Content-Length, X-Scrappy-Sha256),
@@ -219,6 +246,6 @@ final class Client
         // Hard-coded — composer doesn't provide a clean way to read the
         // installed version of the running package itself at runtime.
         // Bump on every release.
-        return '0.4.0';
+        return '0.5.0';
     }
 }

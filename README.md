@@ -137,6 +137,31 @@ match ($result->status) {
 - **Dry run**: `dryRun: true` runs everything up to the first step that would change something and stops (`Rejected`, reason `dry_run`); `$result->dryRunResult` says whether that step's element was found. Start every new spec with it.
 - Without waiting: `submit(...)` (same arguments), then `get($id, wait: 25)`, `wait($id, $seconds)`, `cancel($id)`.
 
+### Upload files
+
+An `upload` step puts a file into a file field (`input[type=file]`, hidden or not). Pass the file to `run()` and refer to it in the spec:
+
+```php
+use Scrappy\Models\UploadFile;
+
+$result = Scrappy::actions()->run(
+    spec: [
+        // ...
+        'steps' => [
+            ['id' => 'open', 'type' => 'navigate', 'url' => '/claim'],
+            ['id' => 'choose', 'type' => 'upload', 'selector' => 'input[type=file]', 'file' => '{{files.report}}'],
+            ['id' => 'send', 'type' => 'click', 'selector' => "button:has-text('Feltölt')", 'mutating' => true,
+                'confirm' => ['selector' => '.upload-done']],
+        ],
+    ],
+    files: ['report' => new UploadFile('jegyzokonyv.pdf', 'application/pdf', $pdfBytes)],
+);
+```
+
+- At most 30 MB per file, 5 files per job. `UploadFile::fromPath($path, $mimeType)` reads one from disk.
+- Protected like the secrets: each file is encrypted in your app with a key of its own, the key is sealed to Scrappy's public key, the file is only given to pages on `origins`, and Scrappy deletes it when the job ends.
+- If the site uploads as soon as the file is chosen, mark the `upload` step itself `mutating` with a `confirm`.
+
 ### Download files
 
 A `fetch` step with `"response": "file"` downloads a file (a picture) and Scrappy stores it for up to 7 days. `$result->files` lists every stored file, **whatever the outcome**: when a later step failed, the earlier files are still there, and `stepId` says which step each came from. `downloadFile()` streams it to disk (never into memory), checks its size and sha256, and on any error throws and leaves no partial file.
