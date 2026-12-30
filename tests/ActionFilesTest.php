@@ -55,7 +55,7 @@ final class ActionFilesTest extends TestCase
     {
         $stack = HandlerStack::create($this->mock);
         $stack->push(Middleware::history($this->history));
-        $http = new Client('sk_live_test', 'https://api.example.test', guzzle: new Guzzle(['handler' => $stack, 'base_uri' => 'https://api.example.test/', 'http_errors' => false]));
+        $http = new Client('sk_live_test', 'https://api.example.test', guzzle: new Guzzle(['handler' => $stack, 'base_uri' => 'https://api.example.test/', 'http_errors' => false]), retries: 0);
 
         return new Actions($http);
     }

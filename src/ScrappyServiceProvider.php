@@ -40,6 +40,7 @@ class ScrappyServiceProvider extends ServiceProvider
                 webhookSecret: isset($config['webhook_secret']) && $config['webhook_secret'] !== ''
                     ? (string) $config['webhook_secret']
                     : null,
+                retries: (int) ($config['retries'] ?? 2),
             );
         });
 

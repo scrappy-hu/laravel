@@ -142,7 +142,18 @@ class Actions
         $sealed = $this->upload($files);
         $body = $this->body($spec, $params, $secrets, $origins, $session, $actionKey, $deadlineSeconds, $dryRun, $options, $sealed);
 
-        return $this->post($body, $secrets, $origins, $spec, $sealed, min(max(0, $wait), self::MAX_WAIT_SECONDS));
+        try {
+            return $this->post($body, $secrets, $origins, $spec, $sealed, min(max(0, $wait), self::MAX_WAIT_SECONDS));
+        } catch (ScrappyException $e) {
+            // Sent twice after a gateway error: the first one got through
+            // and this is its job, not a failure.
+            $own = $this->http->repeated() && $e->errorCode() === 'action_key_used' ? ($e->payload()['action'] ?? null) : null;
+            if (! is_array($own)) {
+                throw $e;
+            }
+
+            return ActionResult::fromArray($own);
+        }
     }
 
     /** The job now; with `wait` (≤ 25 s), as soon as it ends within that. */

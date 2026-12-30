@@ -252,7 +252,7 @@ echo $snap->monthlyRemaining();     // 8766
 
 ## Errors
 
-Every non-2xx response throws a typed exception you can pattern-match. When no response came back at all (timeout, connection error, DNS), the SDK throws `NetworkException`. Every exception extends `ScrappyException`:
+Every non-2xx response throws a typed exception you can pattern-match. When no response came back at all (timeout, connection error, DNS), the SDK throws `NetworkException`; when a gateway answered instead of Scrappy (502–504, 520–524, usually for seconds during a restart), its subclass `GatewayException`. Every exception extends `ScrappyException`:
 
 ```php
 use Scrappy\Exceptions\{
@@ -280,8 +280,8 @@ try {
 } catch (AuthenticationException) {
     abort(500, 'Scrappy api key is missing or invalid');
 } catch (NetworkException $e) {
-    // no HTTP response from Scrappy (timeout, connection, DNS): safe to retry later;
-    // the Guzzle exception is $e->getPrevious()
+    // Scrappy could not be reached (timeout, connection, DNS, 502 …): try again later,
+    // with the same idempotency key. $e->statusCode() is 0 or the gateway's status
     $this->release(30);
 } catch (ScrappyException $e) {
     Log::error('scrappy', [
@@ -293,6 +293,8 @@ try {
 }
 ```
 
+The SDK already repeats such a request by itself, twice at most (after 0.5 and 1.5 s) and within the call's timeout: GET, DELETE and downloads always, a POST only with an `idempotencyKey` or `actionKey`. Without one a repeat could create a second job, so pass one wherever you can.
+
 ## Configuration
 
 `config/scrappy.php` (after `vendor:publish`):
@@ -301,6 +303,7 @@ try {
 |---------------------------|--------------------------|-----------------------------|-------|
 | `api_key`                 | `SCRAPPY_API_KEY`        | —                           | Required. |
 | `timeout`                 | `SCRAPPY_TIMEOUT`        | `30`                        | Per-call HTTP timeout (seconds). |
+| `retries`                 | `SCRAPPY_RETRIES`        | `2`                         | Repeats after a transient error, where safe (see Errors). `0` turns it off. |
 | `webhook_secret`          | `SCRAPPY_WEBHOOK_SECRET` | —                           | The key's webhook signing secret (dashboard → API keys → Webhook). Required for receiving webhooks. |
 | `replay_window_seconds`   | —                        | `300`                       | Reject signatures older than this. |
 
