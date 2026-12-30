@@ -195,6 +195,18 @@ class Actions
         $this->http->download('/v1/actions/'.rawurlencode($actionId).'/files/'.rawurlencode($fileId), $targetPath);
     }
 
+    /**
+     * Download the page as it was when the job ended (PNG, fields holding
+     * a secret covered) into `$targetPath`, checked like downloadFile().
+     * Kept when the job did not succeed, ran dry or changed something;
+     * NotFoundException when there is none. It arrives just after the job
+     * ended: on a NotFoundException right then, try again in a few seconds.
+     */
+    public function downloadScreenshot(string $actionId, string $targetPath): void
+    {
+        $this->http->download('/v1/actions/'.rawurlencode($actionId).'/screenshot', $targetPath);
+    }
+
     /** Log a session out: its next job starts with a fresh browser. */
     public function logout(string $session): void
     {

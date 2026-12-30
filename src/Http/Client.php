@@ -393,6 +393,6 @@ final class Client
         // Hard-coded — composer doesn't provide a clean way to read the
         // installed version of the running package itself at runtime.
         // Bump on every release.
-        return '0.5.1';
+        return '0.6.0';
     }
 }
