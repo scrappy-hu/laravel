@@ -9,6 +9,7 @@ use Scrappy\Exceptions\ScrappyException;
 use Scrappy\Http\Client;
 use Scrappy\Models\ActionResult;
 use Scrappy\Models\ActionStatus;
+use Scrappy\Models\UploadFile;
 
 /**
  * Action jobs: steps a Scrappy worker runs in a real browser that may
@@ -29,6 +30,11 @@ use Scrappy\Models\ActionStatus;
  * Scrappy keeps them only while the job runs. `session` names the
  * browser session to continue (its cookies carry the login over); one
  * job runs per session at a time.
+ *
+ * `files` are what the spec's `upload` steps put into file fields
+ * (`{{files.<name>}}`). Each is encrypted here with a key of its own and
+ * uploaded; the key travels sealed, with the secrets. Scrappy deletes
+ * them when the job ends.
  */
 class Actions
 {
@@ -37,6 +43,9 @@ class Actions
 
     /** A running job is given up by Scrappy this long after its timeout. */
     private const LEASE_GRACE_SECONDS = 30;
+
+    /** Plain bytes per uploaded part (Scrappy's part size). */
+    private const PART_BYTES = 8 * 1024 * 1024;
 
     /** @var array{key_id: string, public_key: string}|null */
     private ?array $publicKey = null;
@@ -65,8 +74,9 @@ class Actions
      * @param  array<string, mixed>  $spec
      * @param  array<string, mixed>  $params
      * @param  array<string, string>  $secrets  what {{secrets.<name>}} refers to
-     * @param  list<string>|null  $origins  where the secrets may go (default: the spec's origin)
+     * @param  list<string>|null  $origins  where the secrets and files may go (default: the spec's origin)
      * @param  array<string, mixed>  $options  extra body fields: priority, webhook_url, client_reference_id, metadata
+     * @param  array<string, UploadFile>  $files  what {{files.<name>}} refers to (at most 5)
      */
     public function run(
         array $spec,
@@ -79,14 +89,16 @@ class Actions
         bool $dryRun = false,
         array $options = [],
         ?int $waitSeconds = null,
+        array $files = [],
     ): ActionResult {
+        $sealed = $this->upload($files);
         $budget = $waitSeconds
             ?? $deadlineSeconds + (int) ($spec['timeout_seconds'] ?? 120) + self::LEASE_GRACE_SECONDS;
         $until = ($this->clock)() + max(0, $budget);
 
-        $body = $this->body($spec, $params, $secrets, $origins, $session, $actionKey, $deadlineSeconds, $dryRun, $options);
+        $body = $this->body($spec, $params, $secrets, $origins, $session, $actionKey, $deadlineSeconds, $dryRun, $options, $sealed);
         try {
-            $result = $this->post($body, $secrets, $origins, $spec, $this->waitFor($until));
+            $result = $this->post($body, $secrets, $origins, $spec, $sealed, $this->waitFor($until));
         } catch (ScrappyException $e) {
             // Same key, an earlier job that wasn't rejected: follow that one.
             $earlier = $e->errorCode() === 'action_key_used' ? ($e->payload()['action'] ?? null) : null;
@@ -112,6 +124,7 @@ class Actions
      * @param  array<string, string>  $secrets
      * @param  list<string>|null  $origins
      * @param  array<string, mixed>  $options
+     * @param  array<string, UploadFile>  $files
      */
     public function submit(
         array $spec,
@@ -124,10 +137,12 @@ class Actions
         bool $dryRun = false,
         array $options = [],
         int $wait = 0,
+        array $files = [],
     ): ActionResult {
-        $body = $this->body($spec, $params, $secrets, $origins, $session, $actionKey, $deadlineSeconds, $dryRun, $options);
+        $sealed = $this->upload($files);
+        $body = $this->body($spec, $params, $secrets, $origins, $session, $actionKey, $deadlineSeconds, $dryRun, $options, $sealed);
 
-        return $this->post($body, $secrets, $origins, $spec, min(max(0, $wait), self::MAX_WAIT_SECONDS));
+        return $this->post($body, $secrets, $origins, $spec, $sealed, min(max(0, $wait), self::MAX_WAIT_SECONDS));
     }
 
     /** The job now; with `wait` (≤ 25 s), as soon as it ends within that. */
@@ -180,17 +195,19 @@ class Actions
      *
      * @param  array<string, string>  $secrets
      * @param  list<string>  $origins
+     * @param  array<string, array<string, mixed>>  $files  the uploaded files' names, types and keys
      */
-    public function seal(array $secrets, array $origins): string
+    public function seal(array $secrets, array $origins, array $files = []): string
     {
-        if (! function_exists('sodium_crypto_box_seal')) {
-            throw new ScrappyException('Sealing secrets needs the PHP sodium extension (ext-sodium).', 'config_error');
-        }
+        $this->needsSodium();
         $key = base64_decode($this->publicKey()['public_key'], true);
         if ($key === false || strlen($key) !== SODIUM_CRYPTO_BOX_PUBLICKEYBYTES) {
             throw new ScrappyException('Scrappy returned an unusable public key.', 'malformed_response');
         }
-        $content = json_encode(['origins' => array_values($origins), 'secrets' => $secrets], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $content = ['origins' => array_values($origins)]
+            + ($secrets !== [] ? ['secrets' => $secrets] : [])
+            + ($files !== [] ? ['files' => $files] : []);
+        $content = json_encode($content, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return base64_encode(sodium_crypto_box_seal($content, $key));
     }
@@ -216,6 +233,7 @@ class Actions
      * @param  array<string, string>  $secrets
      * @param  list<string>|null  $origins
      * @param  array<string, mixed>  $options
+     * @param  array<string, array<string, mixed>>  $files
      * @return array<string, mixed>
      */
     private function body(
@@ -228,6 +246,7 @@ class Actions
         int $deadlineSeconds,
         bool $dryRun,
         array $options,
+        array $files,
     ): array {
         $body = $options + [
             'spec' => $spec,
@@ -243,8 +262,8 @@ class Actions
         if ($actionKey !== null) {
             $body['action_key'] = $actionKey;
         }
-        if ($secrets !== []) {
-            $body['secrets_sealed'] = $this->seal($secrets, $origins ?? $this->specOrigins($spec));
+        if ($secrets !== [] || $files !== []) {
+            $body['secrets_sealed'] = $this->seal($secrets, $origins ?? $this->specOrigins($spec), $files);
         }
 
         return $body;
@@ -257,20 +276,79 @@ class Actions
      * @param  array<string, string>  $secrets
      * @param  list<string>|null  $origins
      * @param  array<string, mixed>  $spec
+     * @param  array<string, array<string, mixed>>  $files
      */
-    private function post(array $body, array $secrets, ?array $origins, array $spec, int $wait): ActionResult
+    private function post(array $body, array $secrets, ?array $origins, array $spec, array $files, int $wait): ActionResult
     {
         $path = '/v1/actions'.($wait > 0 ? '?wait='.$wait : '');
         try {
             return ActionResult::fromArray($this->http->post($path, $body, [], $this->timeoutFor($wait)));
         } catch (ScrappyException $e) {
-            if ($secrets === [] || $e->errorCode() !== 'invalid_secrets' || ! str_contains($e->getMessage(), 'cannot be opened')) {
+            if (! isset($body['secrets_sealed']) || $e->errorCode() !== 'invalid_secrets' || ! str_contains($e->getMessage(), 'cannot be opened')) {
                 throw $e;
             }
             $this->publicKey(refresh: true);
-            $body['secrets_sealed'] = $this->seal($secrets, $origins ?? $this->specOrigins($spec));
+            $body['secrets_sealed'] = $this->seal($secrets, $origins ?? $this->specOrigins($spec), $files);
 
             return ActionResult::fromArray($this->http->post($path, $body, [], $this->timeoutFor($wait)));
+        }
+    }
+
+    /**
+     * Encrypt each file with a fresh key and upload it in parts:
+     * ChaCha20-Poly1305 (IETF), nonce = the part's index, the part's place
+     * authenticated. Returns what is sealed about them.
+     *
+     * @param  array<string, UploadFile>  $files
+     * @return array<string, array<string, mixed>>
+     */
+    private function upload(array $files): array
+    {
+        $sealed = [];
+        if ($files === []) {
+            return $sealed;
+        }
+        $this->needsSodium();
+        // All checked before the first byte is sent.
+        foreach ($files as $name => $file) {
+            if (! $file instanceof UploadFile || preg_match('/^[a-z][a-z0-9_]{0,63}$/', (string) $name) !== 1) {
+                throw new ScrappyException('files: a map of names (a-z, 0-9, _) to Scrappy\\Models\\UploadFile.', 'invalid_file');
+            }
+        }
+        foreach ($files as $name => $file) {
+            $size = strlen($file->content);
+            $parts = intdiv($size + self::PART_BYTES - 1, self::PART_BYTES);
+            $created = $this->http->post('/v1/actions/uploads', ['size_bytes' => $size]);
+            $id = (string) ($created['upload_id'] ?? '');
+            if ($id === '' || ($created['parts'] ?? null) !== $parts || ($created['part_bytes'] ?? null) !== self::PART_BYTES) {
+                throw new ScrappyException('Scrappy answered an upload in a way this SDK version does not know.', 'malformed_response');
+            }
+            $key = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_KEYBYTES);
+            for ($i = 0; $i < $parts; $i++) {
+                $this->http->putBytes('/v1/actions/uploads/'.rawurlencode($id)."/parts/{$i}", sodium_crypto_aead_chacha20poly1305_ietf_encrypt(
+                    substr($file->content, $i * self::PART_BYTES, self::PART_BYTES),
+                    "scrappy action upload v1:{$i}/{$parts}",
+                    str_repeat("\0", 8).pack('N', $i),
+                    $key,
+                ));
+            }
+            $sealed[$name] = [
+                'upload_id' => $id,
+                'name' => $file->name,
+                'mime_type' => $file->mimeType,
+                'size_bytes' => $size,
+                'sha256' => hash('sha256', $file->content),
+                'key' => base64_encode($key),
+            ];
+        }
+
+        return $sealed;
+    }
+
+    private function needsSodium(): void
+    {
+        if (! function_exists('sodium_crypto_box_seal')) {
+            throw new ScrappyException('Secrets and files need the PHP sodium extension (ext-sodium).', 'config_error');
         }
     }
 

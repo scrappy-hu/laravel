@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- `Scrappy::actions()->run(files: ['invoice' => new UploadFile($name, $mimeType, $content)])` (also on `submit()`): files for a spec's `upload` steps, referred to as `{{files.invoice}}`. At most 30 MB each, 5 per job. Each file is encrypted in the SDK with a fresh key and uploaded; its key, name and type are sealed with the secrets, and Scrappy deletes the file when the job ends. `UploadFile::fromPath()` reads one from disk. `files` is the last argument, so existing calls keep working.
+- `Client::putBytes()`; `seal()` takes an optional third argument.
+- README: uploading files.
+
 ## 0.4.0
 
 - `Scrappy::actions()->downloadFile(string $actionId, string $fileId, string $targetPath): void` downloads a file an action job's fetch step stored (`response: "file"`). It streams into a temporary file next to the target (never into memory), checks the size and the `X-Scrappy-Sha256` checksum, then renames it into place. On any error it throws and leaves no partial file, and an existing file at the target stays as it was. `NotFoundException` for another API key's job; `ScrappyException` with `file_expired` (410) after the retention (at most 7 days), `checksum_mismatch` / `download_incomplete` for a broken transfer, `download_failed` for an unwritable directory; `NetworkException` as before.
