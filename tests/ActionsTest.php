@@ -77,7 +77,7 @@ final class ActionsTest extends TestCase
 
     private const SPEC = [
         'version' => 1,
-        'origin' => 'https://ipon.hu',
+        'origin' => 'https://shop.example',
         'timeout_seconds' => 150,
         'steps' => [['id' => 'cart', 'type' => 'fetch', 'url' => '/api/cart', 'save_as' => 'cart']],
     ];
@@ -93,8 +93,8 @@ final class ActionsTest extends TestCase
             spec: self::SPEC,
             params: ['product_id' => 5],
             secrets: ['username' => 'buyer@example.com', 'password' => 'p@ss "árvíz"'],
-            session: 'xupe-ipon',
-            actionKey: 'xupe-po-1',
+            session: 'shop-account',
+            actionKey: 'po-1',
         );
 
         $this->assertSame(ActionStatus::Succeeded, $result->status);
@@ -106,8 +106,8 @@ final class ActionsTest extends TestCase
         $this->assertSame('POST', $post->getMethod());
         $this->assertSame('wait=25', $post->getUri()->getQuery());
         $body = $this->sentBody(1);
-        $this->assertSame('xupe-ipon', $body['session']);
-        $this->assertSame('xupe-po-1', $body['action_key']);
+        $this->assertSame('shop-account', $body['session']);
+        $this->assertSame('po-1', $body['action_key']);
         $this->assertSame(['product_id' => 5], $body['params']);
         $this->assertArrayNotHasKey('secrets', $body);
         $this->assertStringNotContainsString('p@ss', (string) $post->getBody());
@@ -115,7 +115,7 @@ final class ActionsTest extends TestCase
         // Only the private key opens it; inside: the secrets and the spec's origin.
         $opened = sodium_crypto_box_seal_open(base64_decode($body['secrets_sealed']), sodium_crypto_box_keypair_from_secretkey_and_publickey($this->secretKey, $this->publicKey));
         $this->assertSame(
-            ['origins' => ['https://ipon.hu'], 'secrets' => ['username' => 'buyer@example.com', 'password' => 'p@ss "árvíz"']],
+            ['origins' => ['https://shop.example'], 'secrets' => ['username' => 'buyer@example.com', 'password' => 'p@ss "árvíz"']],
             json_decode((string) $opened, true),
         );
 
@@ -144,7 +144,7 @@ final class ActionsTest extends TestCase
         $this->reply(409, ['error' => 'action_key_used', 'message' => 'used', 'action' => $this->action('running', ['action_id' => 'a0'])]);
         $this->reply(200, $this->action('uncertain', ['action_id' => 'a0', 'mutation_started' => true, 'reason' => 'worker_lost']), advance: 5);
 
-        $result = $this->actions()->run(spec: self::SPEC, actionKey: 'xupe-po-1');
+        $result = $this->actions()->run(spec: self::SPEC, actionKey: 'po-1');
 
         $this->assertSame('a0', $result->id);
         $this->assertSame(ActionStatus::Uncertain, $result->status);
@@ -187,26 +187,26 @@ final class ActionsTest extends TestCase
         $this->key();
         $this->reply(200, $this->action('rejected', ['reason' => 'dry_run', 'dry_run' => true, 'dry_run_result' => ['step' => 'add_to_cart', 'found' => true]]));
 
-        $result = $this->actions()->submit(spec: self::SPEC, secrets: ['password' => 'x1234'], origins: ['https://ipon.hu', 'https://login.ipon.hu'], dryRun: true, wait: 99);
+        $result = $this->actions()->submit(spec: self::SPEC, secrets: ['password' => 'x1234'], origins: ['https://shop.example', 'https://login.shop.example'], dryRun: true, wait: 99);
 
         $this->assertTrue($result->dryRun);
         $this->assertSame('add_to_cart', $result->dryRunResult['step']);
         $this->assertTrue($this->sentBody(1)['dry_run']);
         $this->assertSame('wait=25', $this->history[1]['request']->getUri()->getQuery());
         $opened = sodium_crypto_box_seal_open(base64_decode($this->sentBody(1)['secrets_sealed']), sodium_crypto_box_keypair_from_secretkey_and_publickey($this->secretKey, $this->publicKey));
-        $this->assertSame(['https://ipon.hu', 'https://login.ipon.hu'], json_decode((string) $opened, true)['origins']);
+        $this->assertSame(['https://shop.example', 'https://login.shop.example'], json_decode((string) $opened, true)['origins']);
     }
 
     public function test_logout_and_cancel(): void
     {
-        $this->reply(200, ['session' => 'xupe-ipon', 'logged_out' => true]);
+        $this->reply(200, ['session' => 'shop-account', 'logged_out' => true]);
         $this->reply(200, $this->action('rejected', ['reason' => 'not_started']));
         $actions = $this->actions();
 
-        $actions->logout('xupe-ipon');
+        $actions->logout('shop-account');
         $this->assertSame(ActionStatus::Rejected, $actions->cancel('a1')->status);
         $this->assertSame('DELETE', $this->history[0]['request']->getMethod());
-        $this->assertSame('/v1/actions/sessions/xupe-ipon', $this->history[0]['request']->getUri()->getPath());
+        $this->assertSame('/v1/actions/sessions/shop-account', $this->history[0]['request']->getUri()->getPath());
         $this->assertSame('/v1/actions/a1', $this->history[1]['request']->getUri()->getPath());
     }
 }

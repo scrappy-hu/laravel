@@ -17,11 +17,11 @@ use Scrappy\Models\UploadFile;
  * most once.
  *
  *     $result = Scrappy::actions()->run(
- *         spec: $iponOrderSpec,
+ *         spec: $orderSpec,
  *         params: ['product_id' => 123, 'quantity' => 2],
- *         secrets: ['username' => config('services.ipon.username'), 'password' => config('services.ipon.password')],
- *         session: 'xupe-ipon',
- *         actionKey: "xupe-po-{$po->id}",
+ *         secrets: ['username' => config('services.shop.username'), 'password' => config('services.shop.password')],
+ *         session: 'shop-account',
+ *         actionKey: "po-{$po->id}",
  *     );
  *
  * Secrets are sealed here, to Scrappy's public key (libsodium sealed

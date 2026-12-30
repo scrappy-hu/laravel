@@ -66,7 +66,7 @@ final class WebhookReceiverTest extends TestCase
             'reason' => 'checkout_mismatch',
             'failed_step' => 'one_line',
             'mutation_started' => true,
-            'action_key' => 'xupe-po-1',
+            'action_key' => 'po-1',
             'output' => [],
         ];
         $this->deliver(['event' => 'action.completed', 'api_version' => '2026-05-01', 'timestamp' => '2026-11-03T10:00:00Z'] + $action)->assertOk();
@@ -75,7 +75,7 @@ final class WebhookReceiverTest extends TestCase
         Event::assertDispatched(ActionCompleted::class, fn (ActionCompleted $e): bool => $e->action->id === 'a1'
             && $e->action->status === ActionStatus::Partial
             && $e->action->failedStep === 'one_line'
-            && $e->action->actionKey === 'xupe-po-1'
+            && $e->action->actionKey === 'po-1'
             && $e->webhook->jobId === 'a1');
         Event::assertDispatched(ActionReconciled::class, fn (ActionReconciled $e): bool => $e->action->status === ActionStatus::Succeeded
             && $e->action->reconciledAt === '2026-11-03T10:05:00Z');
