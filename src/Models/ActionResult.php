@@ -62,6 +62,11 @@ class ActionResult
         public readonly ?string $finalUrl = null,
         /** The job in the Scrappy dashboard, with its screenshots and trace (needs a login). */
         public readonly ?string $dashboardUrl = null,
+        /**
+         * The page's visible text when the site refused a step or nothing
+         * confirmed it (at most 4000 characters, secrets masked).
+         */
+        public readonly ?string $pageText = null,
     ) {
     }
 
@@ -86,7 +91,7 @@ class ActionResult
             $this->outputIncomplete, $this->compensated, $this->mutationStarted, $this->dryRun, $this->dryRunResult,
             $this->steps, $this->actionKey, $this->clientReferenceId, $this->metadata, $this->createdAt,
             $this->startedAt, $this->completedAt, $this->deadlineAt, $this->reconciledAt, $this->raw, $this->files,
-            $this->finalUrl, $this->dashboardUrl,
+            $this->finalUrl, $this->dashboardUrl, $this->pageText,
         );
     }
 
@@ -148,6 +153,7 @@ class ActionResult
             )),
             finalUrl: $str('final_url'),
             dashboardUrl: $str('dashboard_url'),
+            pageText: $str('page_text'),
         );
     }
 }

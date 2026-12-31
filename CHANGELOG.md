@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- `ActionResult::$pageText`: the page's visible text when the site refused a step or nothing confirmed it, else null. The last constructor argument, with a default. A step's `not_applied_if` can name its own `reason`, which arrives in `$reason`; `$message` quotes the refusal found.
+
 ## 0.6.0
 
 - `ActionResult::$finalUrl` (the address the page was at when the job ended) and `$dashboardUrl` (the job in the Scrappy dashboard, with its screenshots and trace). Null while the job runs, or from an API that doesn't send them. They are the last constructor arguments and have defaults, so existing `new ActionResult(...)` calls keep working.
