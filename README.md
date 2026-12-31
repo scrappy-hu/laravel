@@ -173,6 +173,16 @@ if ($result->needsVerification()) {
 }
 ```
 
+`$result->pageText` has the page's visible text when the site refused a step or nothing confirmed it. If the site can say no, describe that in the step, and the outcome is `Rejected` with your own reason instead of `Uncertain`:
+
+```php
+'not_applied_if' => ['selector' => 'text=This parcel number already exists', 'reason' => 'already_exists'],
+// …
+if ($result->reason === 'already_exists') { /* $result->message quotes the page */ }
+```
+
+`Rejected` means nothing changed, so `safeToRetry()` is true; submitting the same data again would be refused again.
+
 The screenshot arrives just after the job ended: `downloadScreenshot()` throws `NotFoundException` until then (and when there is none), so call it from a queued job with a few seconds' delay.
 
 ### Download files

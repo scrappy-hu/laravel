@@ -194,10 +194,11 @@ final class ActionFilesTest extends TestCase
 
     public function test_where_the_page_ended(): void
     {
-        $data = ['action_id' => 'a1', 'status' => 'uncertain', 'final_url' => 'https://shop.example/form', 'dashboard_url' => 'https://app.example/jobs/a1'];
+        $data = ['action_id' => 'a1', 'status' => 'uncertain', 'final_url' => 'https://shop.example/form', 'dashboard_url' => 'https://app.example/jobs/a1', 'page_text' => 'This parcel number already exists'];
         foreach ([ActionResult::fromArray($data), ActionResult::fromArray($data)->asTimeout()] as $result) {
             self::assertSame('https://shop.example/form', $result->finalUrl);
             self::assertSame('https://app.example/jobs/a1', $result->dashboardUrl);
+            self::assertSame('This parcel number already exists', $result->pageText);
         }
         self::assertNull(ActionResult::fromArray(['action_id' => 'a1', 'status' => 'running'])->finalUrl);
     }
