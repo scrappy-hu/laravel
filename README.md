@@ -162,6 +162,19 @@ $result = Scrappy::actions()->run(
 - Protected like the secrets: each file is encrypted in your app with a key of its own, the key is sealed to Scrappy's public key, the file is only given to pages on `origins`, and Scrappy deletes it when the job ends.
 - If the site uploads as soon as the file is chosen, mark the `upload` step itself `mutating` with a `confirm`.
 
+### See where it ended
+
+When an outcome is `Uncertain`, the result says where the page was, and the screenshot shows it:
+
+```php
+if ($result->needsVerification()) {
+    logger()->warning("{$result->failedStep}: ended at {$result->finalUrl}, see {$result->dashboardUrl}");
+    Scrappy::actions()->downloadScreenshot($result->id, storage_path("app/actions/{$result->id}.png"));
+}
+```
+
+The screenshot arrives just after the job ended: `downloadScreenshot()` throws `NotFoundException` until then (and when there is none), so call it from a queued job with a few seconds' delay.
+
 ### Download files
 
 A `fetch` step with `"response": "file"` downloads a file (a picture) and Scrappy stores it for up to 7 days. `$result->files` lists every stored file, **whatever the outcome**: when a later step failed, the earlier files are still there, and `stepId` says which step each came from. `downloadFile()` streams it to disk (never into memory), checks its size and sha256, and on any error throws and leaves no partial file.

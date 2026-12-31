@@ -191,4 +191,25 @@ final class ActionFilesTest extends TestCase
         }
         $this->assertCount(0, $this->history);
     }
+
+    public function test_where_the_page_ended(): void
+    {
+        $data = ['action_id' => 'a1', 'status' => 'uncertain', 'final_url' => 'https://shop.example/form', 'dashboard_url' => 'https://app.example/jobs/a1'];
+        foreach ([ActionResult::fromArray($data), ActionResult::fromArray($data)->asTimeout()] as $result) {
+            self::assertSame('https://shop.example/form', $result->finalUrl);
+            self::assertSame('https://app.example/jobs/a1', $result->dashboardUrl);
+        }
+        self::assertNull(ActionResult::fromArray(['action_id' => 'a1', 'status' => 'running'])->finalUrl);
+    }
+
+    public function test_download_screenshot(): void
+    {
+        $this->mock->append($this->fileResponse('png-bytes'), new Response(404, [], '{"error":"not_found","message":"No screenshot of this action."}'));
+        $this->actions()->downloadScreenshot('a1', $this->dir.'/a1.png');
+        self::assertSame('png-bytes', file_get_contents($this->dir.'/a1.png'));
+        self::assertSame('/v1/actions/a1/screenshot', $this->history[0]['request']->getUri()->getPath());
+
+        $this->expectException(NotFoundException::class);
+        $this->actions()->downloadScreenshot('a2', $this->dir.'/a2.png');
+    }
 }

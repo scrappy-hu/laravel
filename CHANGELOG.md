@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- `ActionResult::$finalUrl` (the address the page was at when the job ended) and `$dashboardUrl` (the job in the Scrappy dashboard, with its screenshots and trace). Null while the job runs, or from an API that doesn't send them. They are the last constructor arguments and have defaults, so existing `new ActionResult(...)` calls keep working.
+- `Scrappy::actions()->downloadScreenshot(string $actionId, string $targetPath): void` downloads the page as it was at the end (PNG). `NotFoundException` when there is none.
+
 ## 0.5.1
 
 - `Scrappy\Exceptions\GatewayException` (extends `NetworkException`): thrown for 502, 503, 504 and Cloudflare's 520–524, whatever the body, by JSON calls and `downloadFile()`. A `catch (NetworkException)` now handles these too; until now they were a `ScrappyException` with `malformed_response` or the body's own error code. `errorCode()` is `gateway_error`, `statusCode()` and `getCode()` are the HTTP status. The message starts like every `NetworkException`'s. Other statuses are unchanged.

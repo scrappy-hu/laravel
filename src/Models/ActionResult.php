@@ -58,6 +58,10 @@ class ActionResult
          * @var list<ActionFile>
          */
         public readonly array $files = [],
+        /** The address the page was at when the job ended: did the site move on, or stay on the form? */
+        public readonly ?string $finalUrl = null,
+        /** The job in the Scrappy dashboard, with its screenshots and trace (needs a login). */
+        public readonly ?string $dashboardUrl = null,
     ) {
     }
 
@@ -82,6 +86,7 @@ class ActionResult
             $this->outputIncomplete, $this->compensated, $this->mutationStarted, $this->dryRun, $this->dryRunResult,
             $this->steps, $this->actionKey, $this->clientReferenceId, $this->metadata, $this->createdAt,
             $this->startedAt, $this->completedAt, $this->deadlineAt, $this->reconciledAt, $this->raw, $this->files,
+            $this->finalUrl, $this->dashboardUrl,
         );
     }
 
@@ -141,6 +146,8 @@ class ActionResult
                 static fn (array $f): ActionFile => ActionFile::fromArray($f),
                 array_filter($arr('files') ?? [], 'is_array'),
             )),
+            finalUrl: $str('final_url'),
+            dashboardUrl: $str('dashboard_url'),
         );
     }
 }
